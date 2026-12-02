@@ -59,18 +59,18 @@ window.createAccount=async function(){
    if(message)message.textContent='ログイン機能の準備ができませんでした。通信環境を確認して再読み込みしてください。';
    return;
   }
-  const loginClient=window.supabase.createClient('https://cfenwazsaungsurltdjw.supabase.co','sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62');
+  window.kakeiboSupabase=window.supabase.createClient('https://cfenwazsaungsurltdjw.supabase.co','sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62');
+  const loginClient=window.kakeiboSupabase;
   window.kakeiboLogin=async function(email,password){
    if(message)message.textContent='ログインしています…';
    try{
     const {error}=await loginClient.auth.signInWithPassword({email,password});
     if(error)throw error;
     if(message)message.textContent='ログインしました。家計簿を開いています…';
-    location.reload();
    }catch(error){if(message)message.textContent='ログインできませんでした：'+(error.message||'通信エラー');}
   };
   const app=document.createElement('script');
-  app.src='./app.js?build=loginfix13';
+  app.src='./app.js?build=loginfix14';
   app.onload=function(){if(typeof window.kakeiboLogin!=='function'&&message)message.textContent='ログイン機能を起動できませんでした。ページを再読み込みしてください。';};
   app.onerror=function(){if(message)message.textContent='家計簿のプログラムを読み込めませんでした。ページを再読み込みしてください。';};
   document.body.appendChild(app);
