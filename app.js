@@ -12,6 +12,8 @@ const monthItems=()=>items.filter(x=>x.date?.slice(0,7)===monthKey(shown)).sort(
 const authMessage=t=>{const el=document.getElementById('authMessage');if(el)el.textContent=t||''};
 window.createAccount=async()=>{try{authMessage('アカウントを作成しています…');const email=document.getElementById('authEmail').value.trim(),password=document.getElementById('authPassword').value;if(!email||password.length<8){authMessage('メールアドレスを入力し、パスワードは8文字以上にしてください。');return}const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error)authMessage('登録できませんでした：'+error.message);else if(data.session)authMessage('アカウントを作成しました。ログイン状態です。');else authMessage('確認メールを送信しました。メール内のリンクを開いてからログインしてください。')}catch(err){authMessage('登録処理でエラーが発生しました：'+err.message)}};
 function showApp(user){currentUser=user;document.getElementById('authScreen').hidden=!!user;document.getElementById('appShell').hidden=!user;document.getElementById('accountEmail').textContent=user?.email||''}
+window.kakeiboShowApp=showApp;
+window.kakeiboLoadCloud=loadCloud;
 async function loadCloud(){
  const {data,error}=await supabase.from('expenses').select('id,date,category,amount,memo,created').order('date',{ascending:false});
  if(error)throw error;
