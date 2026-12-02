@@ -16,10 +16,13 @@
 </style></head><body>
 <section id="authScreen" class="wrap"><div class="card auth-card"><h2>かんたん家計簿</h2><p class="muted">メールアドレスとパスワードでログインしてください。初めての方はアカウントを作成してください。</p><form id="signInForm" class="fields"><label>メールアドレス</label><input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com"><label>パスワード（8文字以上）</label><input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="パスワード"><button class="btn primary" type="submit">ログイン</button></form><button id="signUp" type="button" onclick="document.getElementById('authMessage').textContent='ボタンのクリックを確認しました。登録処理を開始します…'; if(typeof window.createAccount==='function'){window.createAccount()}else{document.getElementById('authMessage').textContent='登録機能を読み込めていません。ページを再読み込みしてください。'}" class="btn secondary" style="width:100%">新規アカウントを作成</button><p id="authMessage" class="note" aria-live="polite"></p></div></section>
 <div id="appShell" hidden>
+<div id="runtimeError" role="alert" style="display:none;background:#fff0f0;color:#a22;padding:12px;margin:12px;border-radius:10px;font-size:13px"></div>
 <header><b>📘 かんたん家計簿</b><div class="month"><button id="prev">‹</button><strong id="month"></strong><button id="next">›</button></div><small>今月の残り予算</small><div class="balance" id="remain">¥45,000</div><div class="stats"><div><small>予算</small><b>¥45,000</b></div><div><small>支出</small><b id="spent">¥0</b></div></div></header>
 <main class="wrap"><div class="title">カテゴリ別の予算</div><section class="card" id="summary"></section><div class="title">月ごとの支出グラフ</div><section class="card" id="chart" aria-live="polite"></section><button class="btn primary" id="add">＋ 支出を記録する</button><div class="title">支出履歴 <span class="muted" id="count"></span></div><section class="card" id="history"></section><div class="title">アカウント</div><section class="card"><div class="row" style="align-items:center"><span id="accountEmail" class="muted"></span><button class="btn secondary" id="signOut">ログアウト</button></div></section><div class="title">データのバックアップ</div><section class="card"><div class="row"><button class="btn secondary" id="export">バックアップ保存</button><button class="btn secondary" id="import">バックアップ復元</button></div><input id="file" type="file" accept=".json,application/json" hidden><p class="note">支出データはオンラインに保存され、同じアカウントでログインした端末間で共有されます。定期的なバックアップもおすすめします。</p></section><p class="muted" style="text-align:center">毎月予算：食費30,000円／日用品5,000円／娯楽・交際費10,000円</p></main></div>
 <div class="modal" id="modal"><div class="sheet"><div class="row"><h3 id="formtitle">支出を記録</h3><button class="btn secondary" id="close">閉じる</button></div><form class="fields" id="form"><input id="id" type="hidden"><label>日付</label><input id="date" type="date" required><label>カテゴリ</label><select id="category"><option>食費</option><option>日用品</option><option>娯楽・交際費</option></select><label>金額（円）</label><input id="amount" type="number" min="1" step="1" inputmode="numeric" required placeholder="例：850"><label>メモ（任意）</label><input id="memo" maxlength="60" placeholder="例：スーパーで食材"><div class="row" style="margin-top:16px"><button type="button" class="btn danger" id="delete" hidden>削除</button><button class="btn primary" style="margin:0">保存する</button></div></form></div></div>
 <script>
+window.addEventListener('error',function(e){const box=document.getElementById('runtimeError');if(box){box.style.display='block';box.textContent='家計簿プログラムでエラーが発生しました：'+(e.message||'詳細不明')+'（'+(e.filename||'')+':'+(e.lineno||'')+'）';}});
+window.addEventListener('unhandledrejection',function(e){const box=document.getElementById('runtimeError');if(box){box.style.display='block';box.textContent='処理中にエラーが発生しました：'+(e.reason&&e.reason.message?e.reason.message:String(e.reason));}});
 window.kakeiboShowApp=window.kakeiboShowApp||function(user){
  document.getElementById('authScreen').hidden=!!user;
  document.getElementById('appShell').hidden=!user;
@@ -84,8 +87,8 @@ window.createAccount=async function(){
    }catch(error){if(message)message.textContent='ログインできませんでした：'+(error.message||'通信エラー');}
   };
   const app=document.createElement('script');
-  app.src='./app.js?build=loginfix17';
-  app.onload=function(){if(typeof window.kakeiboLogin!=='function'&&message)message.textContent='ログイン機能を起動できませんでした。ページを再読み込みしてください。';};
+  app.src='./app.js?build=diagnostic18';
+  app.onload=function(){if(!window.kakeiboAppReady){const box=document.getElementById('runtimeError');if(box){box.style.display='block';box.textContent='家計簿プログラムの読み込みは完了しましたが、初期化の確認ができませんでした。画面を再読み込みしてください。';}if(message)message.textContent='家計簿プログラムの初期化を確認できませんでした。';}};
   app.onerror=function(){if(message)message.textContent='家計簿のプログラムを読み込めませんでした。ページを再読み込みしてください。';};
   document.body.appendChild(app);
  }
