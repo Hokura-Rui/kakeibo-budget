@@ -1,6 +1,6 @@
 const SUPABASE_URL='https://cfenwazsaungsurltdjw.supabase.co';
 const SUPABASE_KEY='sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62';
-const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const supabase=window.kakeiboSupabase||window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const budgets={'食費':30000,'日用品':5000,'娯楽・交際費':10000},key='simple_kakeibo_v1';
 let items=[],currentUser=null,shown=new Date();shown=new Date(shown.getFullYear(),shown.getMonth(),1);
 const yen=n=>'¥'+Number(n).toLocaleString('ja-JP'),pad=n=>String(n).padStart(2,'0');
