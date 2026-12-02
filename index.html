@@ -23,8 +23,8 @@
 (function(){
  const message=document.getElementById('authMessage');
  const sources=[
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-  'https://unpkg.com/@supabase/supabase-js@2'
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
+  'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
  ];
  function loadApp(){
   if(!window.supabase||typeof window.supabase.createClient!=='function'){
@@ -32,7 +32,8 @@
    return;
   }
   const app=document.createElement('script');
-  app.src='./app.js?build=signupfix7';
+  app.src='./app.js?build=signupfix8';
+  app.onload=function(){if(typeof window.createAccount!=='function'&&message)message.textContent='家計簿の登録機能が起動できませんでした。通信環境を確認して再読み込みしてください。';};
   app.onerror=function(){if(message)message.textContent='家計簿のプログラムを読み込めませんでした。ページを再読み込みしてください。';};
   document.body.appendChild(app);
  }
