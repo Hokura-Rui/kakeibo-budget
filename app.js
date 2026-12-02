@@ -15,7 +15,8 @@ async function loadCloud(){
  const {data,error}=await supabase.from('expenses').select('id,date,category,amount,memo,created').order('date',{ascending:false});
  if(error)throw error;
  const cloud=(data||[]).map(x=>({...x,amount:Number(x.amount),created:Number(x.created)}));
- const local=localItems();
+ const owner=localStorage.getItem('simple_kakeibo_owner');
+ const local=(owner&&owner!==currentUser.id)?[]:localItems();
  if(cloud.length===0&&local.length>0){
   const yes=confirm('この端末に保存されている支出 '+local.length+' 件をオンライン家計簿に移行しますか？\n「OK」でアップロード、「キャンセル」でオンライン側の記録を使います。');
   if(yes){
@@ -23,8 +24,9 @@ async function loadCloud(){
    const {error:upErr}=await supabase.from('expenses').upsert(rows,{onConflict:'user_id,id'});
    if(upErr)throw upErr;
    items=local;
-  }else items=cloud;
+  }else {items=local;render();return;}
  }else items=cloud;
+ localStorage.setItem('simple_kakeibo_owner',currentUser.id);
  saveLocal();render();
 }
 async function syncUpsert(x){
@@ -56,7 +58,7 @@ document.getElementById('form').onsubmit=async e=>{e.preventDefault();const id=d
 document.getElementById('delete').onclick=async()=>{const id=document.getElementById('id').value;if(id&&confirm('この支出を削除しますか？'))try{await syncDelete(id);items=items.filter(x=>String(x.id)!==String(id));saveLocal();document.getElementById('modal').classList.remove('open');render()}catch(err){alert('オンライン削除に失敗しました。'+err.message)}};
 document.getElementById('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'かんたん家計簿',version:1,entries:items},null,2)],{type:'application/json'}));a.href=u;a.download='家計簿バックアップ_'+today()+'.json';a.click();URL.revokeObjectURL(u)};
 document.getElementById('import').onclick=()=>document.getElementById('file').click();
-document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&budgets[x.category]&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const rows=v.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await supabase.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=v;saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
+document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&budgets[x.category]&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const rows=v.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await supabase.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=v;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
 document.getElementById('signInForm').onsubmit=async e=>{e.preventDefault();authMessage('ログインしています…');const email=document.getElementById('authEmail').value.trim(),password=document.getElementById('authPassword').value;const {error}=await supabase.auth.signInWithPassword({email,password});if(error)authMessage('ログインできませんでした：'+error.message)};
 document.getElementById('signUp').onclick=async()=>{authMessage('アカウントを作成しています…');const email=document.getElementById('authEmail').value.trim(),password=document.getElementById('authPassword').value;if(!email||password.length<8){authMessage('メールアドレスを入力し、パスワードは8文字以上にしてください。');return}const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error)authMessage('登録できませんでした：'+error.message);else if(data.session)authMessage('アカウントを作成しました。ログイン状態です。');else authMessage('確認メールを送信しました。メール内のリンクを開いてからログインしてください。')};
 document.getElementById('signOut').onclick=async()=>{await supabase.auth.signOut();items=[];showApp(null);authMessage('ログアウトしました。')};
