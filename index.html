@@ -87,8 +87,8 @@ window.createAccount=async function(){
    }catch(error){if(message)message.textContent='ログインできませんでした：'+(error.message||'通信エラー');}
   };
   const app=document.createElement('script');
-  app.src='./app.js?build=diagnostic18';
-  app.onload=function(){if(!window.kakeiboAppReady){const box=document.getElementById('runtimeError');if(box){box.style.display='block';box.textContent='家計簿プログラムの読み込みは完了しましたが、初期化の確認ができませんでした。画面を再読み込みしてください。';}if(message)message.textContent='家計簿プログラムの初期化を確認できませんでした。';}};
+  app.src='./app.js?build=diagnostic19';
+  app.onload=function(){if(!window.kakeiboAppStarted||!window.kakeiboAppReady){const detail=!window.kakeiboAppStarted?'JavaScriptが実行されていません（ファイル内容・ブラウザ側の制限を確認します）':'JavaScriptは開始しましたが、途中で止まっています';const box=document.getElementById('runtimeError');if(box){box.style.display='block';box.textContent='家計簿プログラムの状態：'+detail+'。ページを再読み込みしてください。';}if(message)message.textContent='家計簿プログラムの状態：'+detail+'。';}};
   app.onerror=function(){if(message)message.textContent='家計簿のプログラムを読み込めませんでした。ページを再読み込みしてください。';};
   document.body.appendChild(app);
  }
