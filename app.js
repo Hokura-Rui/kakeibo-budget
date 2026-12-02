@@ -1,7 +1,7 @@
 window.kakeiboAppStarted=true;
 const SUPABASE_URL='https://cfenwazsaungsurltdjw.supabase.co';
 const SUPABASE_KEY='sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62';
-const supabase=window.kakeiboSupabase||window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const dbClient=window.kakeiboSupabase||window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const budgets={'食費':30000,'日用品':5000,'娯楽・交際費':10000},key='simple_kakeibo_v1';
 let items=[],currentUser=null,shown=new Date();shown=new Date(shown.getFullYear(),shown.getMonth(),1);
 const yen=n=>'¥'+Number(n).toLocaleString('ja-JP'),pad=n=>String(n).padStart(2,'0');
@@ -11,12 +11,12 @@ const localItems=()=>{try{let v=JSON.parse(localStorage.getItem(key)||'[]');retu
 const saveLocal=()=>localStorage.setItem(key,JSON.stringify(items));
 const monthItems=()=>items.filter(x=>x.date?.slice(0,7)===monthKey(shown)).sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created);
 const authMessage=t=>{const el=document.getElementById('authMessage');if(el)el.textContent=t||''};
-window.createAccount=async()=>{try{authMessage('アカウントを作成しています…');const email=document.getElementById('authEmail').value.trim(),password=document.getElementById('authPassword').value;if(!email||password.length<8){authMessage('メールアドレスを入力し、パスワードは8文字以上にしてください。');return}const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error)authMessage('登録できませんでした：'+error.message);else if(data.session)authMessage('アカウントを作成しました。ログイン状態です。');else authMessage('確認メールを送信しました。メール内のリンクを開いてからログインしてください。')}catch(err){authMessage('登録処理でエラーが発生しました：'+err.message)}};
+window.createAccount=async()=>{try{authMessage('アカウントを作成しています…');const email=document.getElementById('authEmail').value.trim(),password=document.getElementById('authPassword').value;if(!email||password.length<8){authMessage('メールアドレスを入力し、パスワードは8文字以上にしてください。');return}const {data,error}=await dbClient.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error)authMessage('登録できませんでした：'+error.message);else if(data.session)authMessage('アカウントを作成しました。ログイン状態です。');else authMessage('確認メールを送信しました。メール内のリンクを開いてからログインしてください。')}catch(err){authMessage('登録処理でエラーが発生しました：'+err.message)}};
 function showApp(user){currentUser=user;document.getElementById('authScreen').hidden=!!user;document.getElementById('appShell').hidden=!user;document.getElementById('accountEmail').textContent=user?.email||''}
 window.kakeiboShowApp=showApp;
 window.kakeiboLoadCloud=loadCloud;
 async function loadCloud(){
- const {data,error}=await supabase.from('expenses').select('id,date,category,amount,memo,created').order('date',{ascending:false});
+ const {data,error}=await dbClient.from('expenses').select('id,date,category,amount,memo,created').order('date',{ascending:false});
  if(error)throw error;
  const cloud=(data||[]).map(x=>({...x,amount:Number(x.amount),created:Number(x.created)}));
  const owner=localStorage.getItem('simple_kakeibo_owner');
@@ -25,7 +25,7 @@ async function loadCloud(){
   const yes=confirm('この端末に保存されている支出 '+local.length+' 件をオンライン家計簿に移行しますか？\n「OK」でアップロード、「キャンセル」でオンライン側の記録を使います。');
   if(yes){
    const rows=local.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));
-   const {error:upErr}=await supabase.from('expenses').upsert(rows,{onConflict:'user_id,id'});
+   const {error:upErr}=await dbClient.from('expenses').upsert(rows,{onConflict:'user_id,id'});
    if(upErr)throw upErr;
    items=local;
   }else {items=local;render();return;}
@@ -34,10 +34,10 @@ async function loadCloud(){
  saveLocal();render();
 }
 async function syncUpsert(x){
- const {error}=await supabase.from('expenses').upsert({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()},{onConflict:'user_id,id'});
+ const {error}=await dbClient.from('expenses').upsert({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()},{onConflict:'user_id,id'});
  if(error)throw error;
 }
-async function syncDelete(id){const {error}=await supabase.from('expenses').delete().eq('id',String(id));if(error)throw error}
+async function syncDelete(id){const {error}=await dbClient.from('expenses').delete().eq('id',String(id));if(error)throw error}
 function render(){
  const list=monthItems(),sum=list.reduce((a,x)=>a+Number(x.amount),0),total=45000;
  document.getElementById('month').textContent=shown.getFullYear()+'年'+(shown.getMonth()+1)+'月';
@@ -62,9 +62,9 @@ document.getElementById('form').onsubmit=async e=>{e.preventDefault();const id=d
 document.getElementById('delete').onclick=async()=>{const id=document.getElementById('id').value;if(id&&confirm('この支出を削除しますか？'))try{await syncDelete(id);items=items.filter(x=>String(x.id)!==String(id));saveLocal();document.getElementById('modal').classList.remove('open');render()}catch(err){alert('オンライン削除に失敗しました。'+err.message)}};
 document.getElementById('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'かんたん家計簿',version:1,entries:items},null,2)],{type:'application/json'}));a.href=u;a.download='家計簿バックアップ_'+today()+'.json';a.click();URL.revokeObjectURL(u)};
 document.getElementById('import').onclick=()=>document.getElementById('file').click();
-document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&budgets[x.category]&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const rows=v.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await supabase.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=v;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
+document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&budgets[x.category]&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const rows=v.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await dbClient.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=v;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
 
-document.getElementById('signOut').onclick=async()=>{await supabase.auth.signOut();items=[];showApp(null);authMessage('ログアウトしました。')};
-supabase.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'&&session?.user){showApp(session.user);Promise.resolve().then(()=>loadCloud()).catch(e=>alert('オンラインデータを読み込めませんでした：'+e.message))}else if(event==='SIGNED_OUT'){items=[];showApp(null)}});
-(async()=>{const {data:{session}}=await supabase.auth.getSession();if(session?.user){showApp(session.user);try{await loadCloud()}catch(e){alert('オンラインデータを読み込めませんでした：'+e.message)}}else showApp(null)})();
+document.getElementById('signOut').onclick=async()=>{await dbClient.auth.signOut();items=[];showApp(null);authMessage('ログアウトしました。')};
+dbClient.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'&&session?.user){showApp(session.user);Promise.resolve().then(()=>loadCloud()).catch(e=>alert('オンラインデータを読み込めませんでした：'+e.message))}else if(event==='SIGNED_OUT'){items=[];showApp(null)}});
+(async()=>{const {data:{session}}=await dbClient.auth.getSession();if(session?.user){showApp(session.user);try{await loadCloud()}catch(e){alert('オンラインデータを読み込めませんでした：'+e.message)}}else showApp(null)})();
 window.kakeiboAppReady=true;
