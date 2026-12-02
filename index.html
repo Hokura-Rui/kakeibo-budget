@@ -20,6 +20,27 @@
 <main class="wrap"><div class="title">カテゴリ別の予算</div><section class="card" id="summary"></section><div class="title">月ごとの支出グラフ</div><section class="card" id="chart" aria-live="polite"></section><button class="btn primary" id="add">＋ 支出を記録する</button><div class="title">支出履歴 <span class="muted" id="count"></span></div><section class="card" id="history"></section><div class="title">アカウント</div><section class="card"><div class="row" style="align-items:center"><span id="accountEmail" class="muted"></span><button class="btn secondary" id="signOut">ログアウト</button></div></section><div class="title">データのバックアップ</div><section class="card"><div class="row"><button class="btn secondary" id="export">バックアップ保存</button><button class="btn secondary" id="import">バックアップ復元</button></div><input id="file" type="file" accept=".json,application/json" hidden><p class="note">支出データはオンラインに保存され、同じアカウントでログインした端末間で共有されます。定期的なバックアップもおすすめします。</p></section><p class="muted" style="text-align:center">毎月予算：食費30,000円／日用品5,000円／娯楽・交際費10,000円</p></main></div>
 <div class="modal" id="modal"><div class="sheet"><div class="row"><h3 id="formtitle">支出を記録</h3><button class="btn secondary" id="close">閉じる</button></div><form class="fields" id="form"><input id="id" type="hidden"><label>日付</label><input id="date" type="date" required><label>カテゴリ</label><select id="category"><option>食費</option><option>日用品</option><option>娯楽・交際費</option></select><label>金額（円）</label><input id="amount" type="number" min="1" step="1" inputmode="numeric" required placeholder="例：850"><label>メモ（任意）</label><input id="memo" maxlength="60" placeholder="例：スーパーで食材"><div class="row" style="margin-top:16px"><button type="button" class="btn danger" id="delete" hidden>削除</button><button class="btn primary" style="margin:0">保存する</button></div></form></div></div>
 <script>
+document.getElementById('signInForm').addEventListener('submit',async function(event){
+ event.preventDefault();
+ const message=document.getElementById('authMessage');
+ const email=document.getElementById('authEmail').value.trim();
+ const password=document.getElementById('authPassword').value;
+ message.textContent='ログインしています…';
+ try{
+  const response=await fetch('https://cfenwazsaungsurltdjw.supabase.co/auth/v1/token?grant_type=password',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','apikey':'sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62'},
+   body:JSON.stringify({email,password})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.msg||result.message||result.error_description||result.error||'ログインに失敗しました（HTTP '+response.status+'）');
+  const now=Math.floor(Date.now()/1000);
+  result.expires_at=now+(Number(result.expires_in)||3600);
+  localStorage.setItem('sb-cfenwazsaungsurltdjw-auth-token',JSON.stringify(result));
+  message.textContent='ログインしました。家計簿を開いています…';
+  location.reload();
+ }catch(error){message.textContent='ログインできませんでした：'+error.message;}
+});
 window.createAccount=async function(){
  const message=document.getElementById('authMessage');
  const email=document.getElementById('authEmail').value.trim();
