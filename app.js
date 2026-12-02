@@ -1,3 +1,4 @@
+window.kakeiboAppStarted=true;
 const SUPABASE_URL='https://cfenwazsaungsurltdjw.supabase.co';
 const SUPABASE_KEY='sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62';
 const supabase=window.kakeiboSupabase||window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
