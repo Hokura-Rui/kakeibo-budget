@@ -64,13 +64,19 @@ window.createAccount=async function(){
   window.kakeiboLogin=async function(email,password){
    if(message)message.textContent='ログインしています…';
    try{
-    const {error}=await loginClient.auth.signInWithPassword({email,password});
+    const {data,error}=await loginClient.auth.signInWithPassword({email,password});
     if(error)throw error;
-    if(message)message.textContent='ログインしました。家計簿を開いています…';
+    if(!data||!data.user)throw new Error('ログイン状態を確認できませんでした。もう一度お試しください。');
+    if(typeof window.kakeiboShowApp!=='function')throw new Error('家計簿画面の準備が完了していません。ページを再読み込みしてください。');
+    window.kakeiboShowApp(data.user);
+    if(typeof window.kakeiboLoadCloud==='function'){
+     try{await window.kakeiboLoadCloud();}catch(syncError){if(message)message.textContent='ログインしましたが、データ同期に失敗しました：'+syncError.message;return;}
+    }
+    if(message)message.textContent='ログインしました。';
    }catch(error){if(message)message.textContent='ログインできませんでした：'+(error.message||'通信エラー');}
   };
   const app=document.createElement('script');
-  app.src='./app.js?build=loginfix14';
+  app.src='./app.js?build=loginfix15';
   app.onload=function(){if(typeof window.kakeiboLogin!=='function'&&message)message.textContent='ログイン機能を起動できませんでした。ページを再読み込みしてください。';};
   app.onerror=function(){if(message)message.textContent='家計簿のプログラムを読み込めませんでした。ページを再読み込みしてください。';};
   document.body.appendChild(app);
