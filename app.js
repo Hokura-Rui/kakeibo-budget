@@ -66,3 +66,4 @@ document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await 
 document.getElementById('signOut').onclick=async()=>{await supabase.auth.signOut();items=[];showApp(null);authMessage('ログアウトしました。')};
 supabase.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'&&session?.user){showApp(session.user);Promise.resolve().then(()=>loadCloud()).catch(e=>alert('オンラインデータを読み込めませんでした：'+e.message))}else if(event==='SIGNED_OUT'){items=[];showApp(null)}});
 (async()=>{const {data:{session}}=await supabase.auth.getSession();if(session?.user){showApp(session.user);try{await loadCloud()}catch(e){alert('オンラインデータを読み込めませんでした：'+e.message)}}else showApp(null)})();
+window.kakeiboAppReady=true;
