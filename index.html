@@ -60,7 +60,7 @@ window.createAccount=async function(){
    return;
   }
   const app=document.createElement('script');
-  app.src='./app.js?build=loginfix11';
+  app.src='./app.js?build=loginfix12';
   app.onload=function(){if(typeof window.kakeiboLogin!=='function'&&message)message.textContent='ログイン機能を起動できませんでした。ページを再読み込みしてください。';};
   app.onerror=function(){if(message)message.textContent='家計簿のプログラムを読み込めませんでした。ページを再読み込みしてください。';};
   document.body.appendChild(app);
