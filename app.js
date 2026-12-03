@@ -65,46 +65,76 @@ async function saveCategories(){
  const {error}=await dbClient.from('expense_categories').upsert(rows,{onConflict:'user_id,name'});
  if(error)throw error;
 }
-async function manageCategories(){
- const menu='カテゴリ管理：番号を入力してください。\\n1：カテゴリを追加\\n2：カテゴリ名・予算を変更\\n3：カテゴリを削除\\nキャンセル：終了';
- const action=prompt(menu);if(!action)return;
- try{
-  if(action==='1'){
-   const name=(prompt('追加するカテゴリ名を入力してください。')||'').trim();if(!name)return;
-   if(categories.some(c=>c.name===name)){alert('同じ名前のカテゴリが既にあります。');return;}
-   const raw=prompt('このカテゴリの月間予算（円）を入力してください。','0');if(raw===null)return;
-   const budget=Number(raw);if(!Number.isFinite(budget)||budget<0){alert('予算は0以上の数字で入力してください。');return;}
-   categories.push({name,budget});await saveCategories();
-  }else if(action==='2'){
-   const list=categories.map((c,i)=>(i+1)+'：'+c.name+'（'+yen(c.budget)+'）').join('\\n');
-   const n=Number(prompt('変更するカテゴリの番号を入力してください。\\n'+list));if(!Number.isInteger(n)||n<1||n>categories.length)return;
-   const c=categories[n-1],name=(prompt('新しいカテゴリ名',c.name)||'').trim();if(!name)return;
-   if(name!==c.name&&categories.some(x=>x.name===name)){alert('同じ名前のカテゴリが既にあります。');return;}
-   const raw=prompt('月間予算（円）',String(c.budget));if(raw===null)return;
-   const budget=Number(raw);if(!Number.isFinite(budget)||budget<0){alert('予算は0以上の数字で入力してください。');return;}
-   const old=c.name;c.name=name;c.budget=budget;
-   if(old!==name){
-    const {error}=await dbClient.from('expenses').update({category:name}).eq('category',old);if(error)throw error;
-    const {error:deleteError}=await dbClient.from('expense_categories').delete().eq('user_id',currentUser.id).eq('name',old);if(deleteError)throw deleteError;
-    items=items.map(x=>x.category===old?{...x,category:name}:x);
-   }
-   await saveCategories();
-  }else if(action==='3'){
-   const list=categories.map((c,i)=>(i+1)+'：'+c.name).join('\\n');
-   const n=Number(prompt('削除するカテゴリの番号を入力してください。\\n'+list));if(!Number.isInteger(n)||n<1||n>categories.length)return;
-   const target=categories[n-1];if(!confirm('「'+target.name+'」を削除します。過去の支出は「その他」に移動します。よろしいですか？'))return;
-   if(target.name!=='その他'&&!categories.some(c=>c.name==='その他'))categories.push({name:'その他',budget:0});
-   const {error}=await dbClient.from('expenses').update({category:'その他'}).eq('category',target.name);if(error)throw error;
-   items=items.map(x=>x.category===target.name?{...x,category:'その他'}:x);
-   categories=categories.filter(c=>c.name!==target.name);
-   const {error:deleteError}=await dbClient.from('expense_categories').delete().eq('user_id',currentUser.id).eq('name',target.name);if(deleteError)throw deleteError;
-   await saveCategories();
-  }else return;
-  budgets=Object.fromEntries(categories.map(x=>[x.name,x.budget]));saveLocal();render();alert('カテゴリを更新しました。');
- }catch(err){alert('カテゴリの更新に失敗しました：'+err.message)}
+function manageCategories(){
+ const modal=document.getElementById('categoryModal');
+ document.getElementById('categoryAction').value='add';
+ refreshCategoryChoices();
+ updateCategoryForm();
+ modal.classList.add('open');
+}
+function refreshCategoryChoices(){
+ const select=document.getElementById('categoryTarget');
+ select.innerHTML=categories.map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+'</option>').join('');
+}
+function updateCategoryForm(){
+ const action=document.getElementById('categoryAction').value;
+ const target=document.getElementById('categoryTarget');
+ const selected=categories.find(c=>c.name===target.value)||categories[0];
+ document.getElementById('categoryTargetRow').hidden=action==='add'||!categories.length;
+ document.getElementById('categoryNameRow').hidden=action==='delete';
+ document.getElementById('categoryBudgetRow').hidden=action==='delete';
+ document.getElementById('categoryName').value=action==='edit'?(selected?.name||''):'';
+ document.getElementById('categoryBudget').value=action==='edit'?(selected?.budget??0):0;
+ document.getElementById('categorySubmit').textContent=action==='add'?'カテゴリを追加':action==='edit'?'変更を保存':'カテゴリを削除';
+ document.getElementById('categoryDeleteNote').hidden=action!=='delete';
 }
 document.getElementById('manageCategories').onclick=manageCategories;
-
+document.getElementById('categoryAction').onchange=updateCategoryForm;
+document.getElementById('categoryTarget').onchange=updateCategoryForm;
+document.getElementById('categoryClose').onclick=()=>document.getElementById('categoryModal').classList.remove('open');
+document.getElementById('categoryModal').onclick=e=>{if(e.target.id==='categoryModal')e.currentTarget.classList.remove('open')};
+document.getElementById('categoryForm').onsubmit=async e=>{
+ e.preventDefault();
+ const action=document.getElementById('categoryAction').value;
+ const targetName=document.getElementById('categoryTarget').value;
+ const name=document.getElementById('categoryName').value.trim();
+ const budget=Number(document.getElementById('categoryBudget').value);
+ try{
+  if(action==='add'){
+   if(!name){alert('カテゴリ名を入力してください。');return;}
+   if(categories.some(c=>c.name===name)){alert('同じ名前のカテゴリが既にあります。');return;}
+   if(!Number.isSafeInteger(budget)||budget<0){alert('予算は0以上の整数で入力してください。');return;}
+   categories.push({name,budget});
+   await saveCategories();
+  }else if(action==='edit'){
+   const c=categories.find(x=>x.name===targetName);if(!c)return;
+   if(!name){alert('カテゴリ名を入力してください。');return;}
+   if(name!==targetName&&categories.some(x=>x.name===name)){alert('同じ名前のカテゴリが既にあります。');return;}
+   if(!Number.isSafeInteger(budget)||budget<0){alert('予算は0以上の整数で入力してください。');return;}
+   if(name!==targetName){
+    const {error}=await dbClient.from('expenses').update({category:name}).eq('category',targetName);if(error)throw error;
+    const {error:deleteError}=await dbClient.from('expense_categories').delete().eq('user_id',currentUser.id).eq('name',targetName);if(deleteError)throw deleteError;
+    items=items.map(x=>x.category===targetName?{...x,category:name}:x);
+    c.name=name;
+   }
+   c.budget=budget;await saveCategories();
+  }else if(action==='delete'){
+   if(!targetName)return;
+   if(targetName==='その他'){alert('「その他」は支出履歴の保存先として必要なため削除できません。');return;}
+   if(!confirm('「'+targetName+'」を削除します。過去の支出は「その他」に移動します。よろしいですか？'))return;
+   if(!categories.some(c=>c.name==='その他'))categories.push({name:'その他',budget:0});
+   const {error}=await dbClient.from('expenses').update({category:'その他'}).eq('category',targetName);if(error)throw error;
+   items=items.map(x=>x.category===targetName?{...x,category:'その他'}:x);
+   categories=categories.filter(c=>c.name!==targetName);
+   const {error:deleteError}=await dbClient.from('expense_categories').delete().eq('user_id',currentUser.id).eq('name',targetName);if(deleteError)throw deleteError;
+   await saveCategories();
+  }
+  budgets=Object.fromEntries(categories.map(x=>[x.name,x.budget]));
+  saveLocal();render();
+  document.getElementById('categoryModal').classList.remove('open');
+  alert('カテゴリを更新しました。');
+ }catch(err){alert('カテゴリの更新に失敗しました：'+err.message)}
+};
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function openForm(x){document.getElementById('form').reset();document.getElementById('id').value=x?.id||'';document.getElementById('date').value=x?.date||today();document.getElementById('category').innerHTML=categories.map(c=>'<option>'+esc(c.name)+'</option>').join('');document.getElementById('category').value=x?.category||categories[0]?.name||'その他';document.getElementById('amount').value=x?.amount||'';document.getElementById('memo').value=x?.memo||'';document.getElementById('formtitle').textContent=x?'支出を編集':'支出を記録';document.getElementById('delete').hidden=!x;document.getElementById('modal').classList.add('open')}
 function edit(id){const x=items.find(v=>String(v.id)===String(id));if(x)openForm(x)}
