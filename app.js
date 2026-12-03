@@ -2,7 +2,9 @@ window.kakeiboAppStarted=true;
 const SUPABASE_URL='https://cfenwazsaungsurltdjw.supabase.co';
 const SUPABASE_KEY='sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62';
 const dbClient=window.kakeiboSupabase||window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-const budgets={'食費':35000,'日用品':5000,'娯楽':5000},key='simple_kakeibo_v1';
+let categories=[{name:'食費',budget:35000},{name:'日用品',budget:5000},{name:'娯楽',budget:5000}];
+let budgets={'食費':35000,'日用品':5000,'娯楽':5000};
+const key='simple_kakeibo_v1';
 let items=[],currentUser=null,shown=new Date();shown=new Date(shown.getFullYear(),shown.getMonth(),1);
 const yen=n=>'¥'+Number(n).toLocaleString('ja-JP'),pad=n=>String(n).padStart(2,'0');
 const today=()=>{let d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -16,6 +18,11 @@ function showApp(user){currentUser=user;document.getElementById('authScreen').hi
 window.kakeiboShowApp=showApp;
 window.kakeiboLoadCloud=loadCloud;
 async function loadCloud(){
+ const {data:categoryRows,error:categoryError}=await dbClient.from('expense_categories').select('name,budget').order('created',{ascending:true});
+ if(categoryError)throw categoryError;
+ if(categoryRows&&categoryRows.length){categories=categoryRows.map(x=>({name:x.name,budget:Number(x.budget)||0}));}
+ else {categories=[{name:'食費',budget:35000},{name:'日用品',budget:5000},{name:'娯楽',budget:5000}];await saveCategories();}
+ budgets=Object.fromEntries(categories.map(x=>[x.name,x.budget]));
  const {data,error}=await dbClient.from('expenses').select('id,date,category,amount,memo,created').order('date',{ascending:false});
  if(error)throw error;
  const legacy=(data||[]).filter(x=>x.category==='娯楽・交際費');
@@ -41,19 +48,63 @@ async function syncUpsert(x){
 }
 async function syncDelete(id){const {error}=await dbClient.from('expenses').delete().eq('id',String(id));if(error)throw error}
 function render(){
- const list=monthItems(),sum=list.reduce((a,x)=>a+Number(x.amount),0),total=45000;
+ const list=monthItems(),sum=list.reduce((a,x)=>a+Number(x.amount),0),total=Object.values(budgets).reduce((a,x)=>a+Number(x||0),0);
  document.getElementById('month').textContent=shown.getFullYear()+'年'+(shown.getMonth()+1)+'月';
  document.getElementById('remain').textContent=yen(total-sum);document.getElementById('spent').textContent=yen(sum);document.getElementById('count').textContent=list.length+'件';
- const categoryTotals=Object.keys(budgets).map(c=>({name:c,value:list.filter(x=>x.category===c).reduce((a,x)=>a+Number(x.amount),0)}));
+ const categoryTotals=categories.map(c=>({name:c.name,value:list.filter(x=>x.category===c.name).reduce((a,x)=>a+Number(x.amount),0)}));
  document.getElementById('summary').innerHTML=Object.entries(budgets).map(([c,b])=>{const u=categoryTotals.find(x=>x.name===c).value,p=Math.min(100,Math.max(0,u/b*100));return '<div class="cat"><div style="display:flex;justify-content:space-between"><b>'+c+'</b><b>'+yen(b-u)+'</b></div><div class="muted">'+yen(u)+' 使用 ／ 予算 '+yen(b)+'</div><div class="bar '+(u>b?'over':'')+'"><span style="width:'+p+'%"></span></div></div>'}).join('');
- const shades=['#111111','#666666','#aaaaaa'];let angle=0;
- const segments=categoryTotals.filter(x=>x.value>0).map(x=>{const s=angle;angle+=sum?x.value/sum*360:0;return shades[Object.keys(budgets).indexOf(x.name)]+' '+s+'deg '+angle+'deg'});
- document.getElementById('chart').innerHTML=sum?'<div class="chart-layout"><div class="pie" style="background:conic-gradient('+segments.join(',')+')"><div class="pie-center">'+yen(sum)+'<small>今月の支出</small></div></div><div class="legend">'+categoryTotals.map((x,i)=>'<div class="legend-item"><span class="swatch" style="background:'+shades[i]+'"></span><span>'+x.name+'</span><b>'+yen(x.value)+' ('+(x.value/sum*100).toFixed(1)+'%)</b></div>').join('')+'</div></div>':'<div class="empty">この月の支出はまだありません。支出を記録するとグラフが表示されます。</div>';
+ const shades=['#111111','#555555','#888888','#aaaaaa','#333333','#777777','#bbbbbb','#444444','#999999'];let angle=0;
+ const segments=categoryTotals.filter(x=>x.value>0).map(x=>{const s=angle;angle+=sum?x.value/sum*360:0;return shades[categoryTotals.findIndex(v=>v.name===x.name)%shades.length]+' '+s+'deg '+angle+'deg'});
+ document.getElementById('chart').innerHTML=sum?'<div class="chart-layout"><div class="pie" style="background:conic-gradient('+segments.join(',')+')"><div class="pie-center">'+yen(sum)+'<small>今月の支出</small></div></div><div class="legend">'+categoryTotals.map((x,i)=>'<div class="legend-item"><span class="swatch" style="background:'+shades[i%shades.length]+'"></span><span>'+x.name+'</span><b>'+yen(x.value)+' ('+(x.value/sum*100).toFixed(1)+'%)</b></div>').join('')+'</div></div>':'<div class="empty">この月の支出はまだありません。支出を記録するとグラフが表示されます。</div>';
  document.getElementById('history').innerHTML=list.length?list.map(x=>'<div class="entry"><div class="info"><b>'+esc(x.memo||x.category)+'</b><span class="muted">'+x.date+' ・ '+x.category+'</span></div><b>'+yen(x.amount)+'</b><button class="btn secondary" data-id="'+esc(x.id)+'">編集</button></div>').join(''):'<div class="empty">この月の支出はまだありません。</div>';
  document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>edit(b.dataset.id));
 }
+
+async function saveCategories(){
+ const rows=categories.map((c,i)=>({user_id:currentUser.id,name:c.name,budget:Number(c.budget)||0,created:i+1}));
+ const {error}=await dbClient.from('expense_categories').upsert(rows,{onConflict:'user_id,name'});
+ if(error)throw error;
+}
+async function manageCategories(){
+ const menu='カテゴリ管理：番号を入力してください。\\n1：カテゴリを追加\\n2：カテゴリ名・予算を変更\\n3：カテゴリを削除\\nキャンセル：終了';
+ const action=prompt(menu);if(!action)return;
+ try{
+  if(action==='1'){
+   const name=(prompt('追加するカテゴリ名を入力してください。')||'').trim();if(!name)return;
+   if(categories.some(c=>c.name===name)){alert('同じ名前のカテゴリが既にあります。');return;}
+   const raw=prompt('このカテゴリの月間予算（円）を入力してください。','0');if(raw===null)return;
+   const budget=Number(raw);if(!Number.isFinite(budget)||budget<0){alert('予算は0以上の数字で入力してください。');return;}
+   categories.push({name,budget});await saveCategories();
+  }else if(action==='2'){
+   const list=categories.map((c,i)=>(i+1)+'：'+c.name+'（'+yen(c.budget)+'）').join('\\n');
+   const n=Number(prompt('変更するカテゴリの番号を入力してください。\\n'+list));if(!Number.isInteger(n)||n<1||n>categories.length)return;
+   const c=categories[n-1],name=(prompt('新しいカテゴリ名',c.name)||'').trim();if(!name)return;
+   if(name!==c.name&&categories.some(x=>x.name===name)){alert('同じ名前のカテゴリが既にあります。');return;}
+   const raw=prompt('月間予算（円）',String(c.budget));if(raw===null)return;
+   const budget=Number(raw);if(!Number.isFinite(budget)||budget<0){alert('予算は0以上の数字で入力してください。');return;}
+   const old=c.name;c.name=name;c.budget=budget;
+   if(old!==name){
+    const {error}=await dbClient.from('expenses').update({category:name}).eq('category',old);if(error)throw error;
+    items=items.map(x=>x.category===old?{...x,category:name}:x);
+   }
+   await saveCategories();
+  }else if(action==='3'){
+   const list=categories.map((c,i)=>(i+1)+'：'+c.name).join('\\n');
+   const n=Number(prompt('削除するカテゴリの番号を入力してください。\\n'+list));if(!Number.isInteger(n)||n<1||n>categories.length)return;
+   const target=categories[n-1];if(!confirm('「'+target.name+'」を削除します。過去の支出は「その他」に移動します。よろしいですか？'))return;
+   if(target.name!=='その他'&&!categories.some(c=>c.name==='その他'))categories.push({name:'その他',budget:0});
+   const {error}=await dbClient.from('expenses').update({category:'その他'}).eq('category',target.name);if(error)throw error;
+   items=items.map(x=>x.category===target.name?{...x,category:'その他'}:x);
+   categories=categories.filter(c=>c.name!==target.name);
+   await saveCategories();
+  }else return;
+  budgets=Object.fromEntries(categories.map(x=>[x.name,x.budget]));saveLocal();render();alert('カテゴリを更新しました。');
+ }catch(err){alert('カテゴリの更新に失敗しました：'+err.message)}
+}
+document.getElementById('manageCategories').onclick=manageCategories;
+
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function openForm(x){document.getElementById('form').reset();document.getElementById('id').value=x?.id||'';document.getElementById('date').value=x?.date||today();document.getElementById('category').value=x?.category||'食費';document.getElementById('amount').value=x?.amount||'';document.getElementById('memo').value=x?.memo||'';document.getElementById('formtitle').textContent=x?'支出を編集':'支出を記録';document.getElementById('delete').hidden=!x;document.getElementById('modal').classList.add('open')}
+function openForm(x){document.getElementById('form').reset();document.getElementById('id').value=x?.id||'';document.getElementById('date').value=x?.date||today();document.getElementById('category').innerHTML=categories.map(c=>'<option>'+esc(c.name)+'</option>').join('');document.getElementById('category').value=x?.category||categories[0]?.name||'その他';document.getElementById('amount').value=x?.amount||'';document.getElementById('memo').value=x?.memo||'';document.getElementById('formtitle').textContent=x?'支出を編集':'支出を記録';document.getElementById('delete').hidden=!x;document.getElementById('modal').classList.add('open')}
 function edit(id){const x=items.find(v=>String(v.id)===String(id));if(x)openForm(x)}
 document.getElementById('add').onclick=()=>openForm();
 document.getElementById('close').onclick=()=>document.getElementById('modal').classList.remove('open');
@@ -64,7 +115,7 @@ document.getElementById('form').onsubmit=async e=>{e.preventDefault();const id=d
 document.getElementById('delete').onclick=async()=>{const id=document.getElementById('id').value;if(id&&confirm('この支出を削除しますか？'))try{await syncDelete(id);items=items.filter(x=>String(x.id)!==String(id));saveLocal();document.getElementById('modal').classList.remove('open');render()}catch(err){alert('オンライン削除に失敗しました。'+err.message)}};
 document.getElementById('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'かんたん家計簿',version:1,entries:items},null,2)],{type:'application/json'}));a.href=u;a.download='家計簿バックアップ_'+today()+'.json';a.click();URL.revokeObjectURL(u)};
 document.getElementById('import').onclick=()=>document.getElementById('file').click();
-document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&(budgets[x.category]||x.category==='娯楽・交際費')&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const migrated=v.map(x=>({...x,category:x.category==='娯楽・交際費'?'娯楽':x.category}));const rows=migrated.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await dbClient.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=migrated;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
+document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&(categories.some(c=>c.name===x.category)||x.category==='娯楽・交際費')&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const migrated=v.map(x=>({...x,category:x.category==='娯楽・交際費'?'娯楽':x.category}));const rows=migrated.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await dbClient.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=migrated;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
 
 document.getElementById('signOut').onclick=async()=>{await dbClient.auth.signOut();items=[];showApp(null);authMessage('ログアウトしました。')};
 dbClient.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'&&session?.user){showApp(session.user);Promise.resolve().then(()=>loadCloud()).catch(e=>alert('オンラインデータを読み込めませんでした：'+e.message))}else if(event==='SIGNED_OUT'){items=[];showApp(null)}});
