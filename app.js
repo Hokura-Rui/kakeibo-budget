@@ -2,12 +2,12 @@ window.kakeiboAppStarted=true;
 const SUPABASE_URL='https://cfenwazsaungsurltdjw.supabase.co';
 const SUPABASE_KEY='sb_publishable_kWQWtjBz_k768WxDQgDGiA_L1YEUr62';
 const dbClient=window.kakeiboSupabase||window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-const budgets={'食費':30000,'日用品':5000,'娯楽・交際費':10000},key='simple_kakeibo_v1';
+const budgets={'食費':35000,'日用品':5000,'娯楽':5000},key='simple_kakeibo_v1';
 let items=[],currentUser=null,shown=new Date();shown=new Date(shown.getFullYear(),shown.getMonth(),1);
 const yen=n=>'¥'+Number(n).toLocaleString('ja-JP'),pad=n=>String(n).padStart(2,'0');
 const today=()=>{let d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const monthKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
-const localItems=()=>{try{let v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
+const localItems=()=>{try{let v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v.map(x=>({...x,category:x.category==='娯楽・交際費'?'娯楽':x.category})):[]}catch{return []}};
 const saveLocal=()=>localStorage.setItem(key,JSON.stringify(items));
 const monthItems=()=>items.filter(x=>x.date?.slice(0,7)===monthKey(shown)).sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created);
 const authMessage=t=>{const el=document.getElementById('authMessage');if(el)el.textContent=t||''};
@@ -18,7 +18,9 @@ window.kakeiboLoadCloud=loadCloud;
 async function loadCloud(){
  const {data,error}=await dbClient.from('expenses').select('id,date,category,amount,memo,created').order('date',{ascending:false});
  if(error)throw error;
- const cloud=(data||[]).map(x=>({...x,amount:Number(x.amount),created:Number(x.created)}));
+ const legacy=(data||[]).filter(x=>x.category==='娯楽・交際費');
+ const cloud=(data||[]).map(x=>({...x,category:x.category==='娯楽・交際費'?'娯楽':x.category,amount:Number(x.amount),created:Number(x.created)}));
+ if(legacy.length){const {error:migrateErr}=await dbClient.from('expenses').upsert(legacy.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:'娯楽',amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)})),{onConflict:'user_id,id'});if(migrateErr)throw migrateErr;}
  const owner=localStorage.getItem('simple_kakeibo_owner');
  const local=(owner&&owner!==currentUser.id)?[]:localItems();
  if(cloud.length===0&&local.length>0){
@@ -62,7 +64,7 @@ document.getElementById('form').onsubmit=async e=>{e.preventDefault();const id=d
 document.getElementById('delete').onclick=async()=>{const id=document.getElementById('id').value;if(id&&confirm('この支出を削除しますか？'))try{await syncDelete(id);items=items.filter(x=>String(x.id)!==String(id));saveLocal();document.getElementById('modal').classList.remove('open');render()}catch(err){alert('オンライン削除に失敗しました。'+err.message)}};
 document.getElementById('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'かんたん家計簿',version:1,entries:items},null,2)],{type:'application/json'}));a.href=u;a.download='家計簿バックアップ_'+today()+'.json';a.click();URL.revokeObjectURL(u)};
 document.getElementById('import').onclick=()=>document.getElementById('file').click();
-document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&budgets[x.category]&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const rows=v.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await dbClient.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=v;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
+document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&(budgets[x.category]||x.category==='娯楽・交際費')&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const migrated=v.map(x=>({...x,category:x.category==='娯楽・交際費'?'娯楽':x.category}));const rows=migrated.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await dbClient.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=migrated;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
 
 document.getElementById('signOut').onclick=async()=>{await dbClient.auth.signOut();items=[];showApp(null);authMessage('ログアウトしました。')};
 dbClient.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'&&session?.user){showApp(session.user);Promise.resolve().then(()=>loadCloud()).catch(e=>alert('オンラインデータを読み込めませんでした：'+e.message))}else if(event==='SIGNED_OUT'){items=[];showApp(null)}});
