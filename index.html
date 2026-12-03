@@ -87,7 +87,7 @@ window.createAccount=async function(){
    }catch(error){if(message)message.textContent='ログインできませんでした：'+(error.message||'通信エラー');}
   };
   const app=document.createElement('script');
-  app.src='./app.js?build=remove-other-category1';
+  app.src='./app.js?build=remove-other-category2';
   app.onload=function(){if(!window.kakeiboAppStarted||!window.kakeiboAppReady){const detail=!window.kakeiboAppStarted?'JavaScriptが実行されていません（ファイル内容・ブラウザ側の制限を確認します）':'JavaScriptは開始しましたが、途中で止まっています';const box=document.getElementById('runtimeError');if(box){box.style.display='block';box.textContent='家計簿プログラムの状態：'+detail+'。ページを再読み込みしてください。';}if(message)message.textContent='家計簿プログラムの状態：'+detail+'。';}};
   app.onerror=function(){if(message)message.textContent='家計簿のプログラムを読み込めませんでした。ページを再読み込みしてください。';};
   document.body.appendChild(app);
