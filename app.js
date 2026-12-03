@@ -85,6 +85,7 @@ async function manageCategories(){
    const old=c.name;c.name=name;c.budget=budget;
    if(old!==name){
     const {error}=await dbClient.from('expenses').update({category:name}).eq('category',old);if(error)throw error;
+    const {error:deleteError}=await dbClient.from('expense_categories').delete().eq('user_id',currentUser.id).eq('name',old);if(deleteError)throw deleteError;
     items=items.map(x=>x.category===old?{...x,category:name}:x);
    }
    await saveCategories();
@@ -96,6 +97,7 @@ async function manageCategories(){
    const {error}=await dbClient.from('expenses').update({category:'その他'}).eq('category',target.name);if(error)throw error;
    items=items.map(x=>x.category===target.name?{...x,category:'その他'}:x);
    categories=categories.filter(c=>c.name!==target.name);
+   const {error:deleteError}=await dbClient.from('expense_categories').delete().eq('user_id',currentUser.id).eq('name',target.name);if(deleteError)throw deleteError;
    await saveCategories();
   }else return;
   budgets=Object.fromEntries(categories.map(x=>[x.name,x.budget]));saveLocal();render();alert('カテゴリを更新しました。');
@@ -113,7 +115,7 @@ document.getElementById('prev').onclick=()=>{shown.setMonth(shown.getMonth()-1);
 document.getElementById('next').onclick=()=>{shown.setMonth(shown.getMonth()+1);render()};
 document.getElementById('form').onsubmit=async e=>{e.preventDefault();const id=document.getElementById('id').value,x={id:id||'e'+Date.now()+Math.random().toString(16).slice(2),date:document.getElementById('date').value,category:document.getElementById('category').value,amount:Number(document.getElementById('amount').value),memo:document.getElementById('memo').value.trim(),created:Date.now()};if(!x.date||x.amount<1)return;try{await syncUpsert(x);if(id){const i=items.findIndex(v=>String(v.id)===String(id));if(i>=0)items[i]=x}else items.push(x);saveLocal();document.getElementById('modal').classList.remove('open');render()}catch(err){alert('オンライン保存に失敗しました。'+err.message)}};
 document.getElementById('delete').onclick=async()=>{const id=document.getElementById('id').value;if(id&&confirm('この支出を削除しますか？'))try{await syncDelete(id);items=items.filter(x=>String(x.id)!==String(id));saveLocal();document.getElementById('modal').classList.remove('open');render()}catch(err){alert('オンライン削除に失敗しました。'+err.message)}};
-document.getElementById('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'かんたん家計簿',version:1,entries:items},null,2)],{type:'application/json'}));a.href=u;a.download='家計簿バックアップ_'+today()+'.json';a.click();URL.revokeObjectURL(u)};
+document.getElementById('export').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'かんたん家計簿',version:2,categories,entries:items},null,2)],{type:'application/json'}));a.href=u;a.download='家計簿バックアップ_'+today()+'.json';a.click();URL.revokeObjectURL(u)};
 document.getElementById('import').onclick=()=>document.getElementById('file').click();
 document.getElementById('file').onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text()),v=Array.isArray(o)?o:o.entries;if(!Array.isArray(v)||!v.every(x=>x&&typeof x.date==='string'&&(categories.some(c=>c.name===x.category)||x.category==='娯楽・交際費')&&Number(x.amount)>0))throw new Error('ファイル形式が違います');const migrated=v.map(x=>({...x,category:x.category==='娯楽・交際費'?'娯楽':x.category}));const rows=migrated.map(x=>({user_id:currentUser.id,id:String(x.id),date:x.date,category:x.category,amount:Number(x.amount),memo:x.memo||'',created:Number(x.created)||Date.now()}));const {error}=await dbClient.from('expenses').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;items=migrated;localStorage.setItem('simple_kakeibo_owner',currentUser.id);saveLocal();render();alert('オンラインに復元しました')}catch(err){alert('バックアップを読み込めませんでした。'+err.message)}e.target.value=''};
 
