@@ -120,10 +120,18 @@ document.getElementById('categoryForm').onsubmit=async e=>{
    c.budget=budget;await saveCategories();
   }else if(action==='delete'){
    if(!targetName)return;
-   if(targetName==='その他'){alert('「その他」は支出履歴の保存先として必要なため削除できません。');return;}
-   if(!confirm('「'+targetName+'」を削除します。過去の支出は「その他」に移動します。よろしいですか？'))return;
+   const isOther=targetName==='その他';
+   const message=isOther
+    ?'「その他」カテゴリと、そのカテゴリに登録されている支出データを完全に削除します。この操作は取り消せません。よろしいですか？'
+    :'「'+targetName+'」を削除します。過去の支出は「その他」に移動します。よろしいですか？';
+   if(!confirm(message))return;
    const hasExpenses=items.some(x=>x.category===targetName);
-   if(hasExpenses){
+   if(isOther){
+    if(hasExpenses){
+     const {error}=await dbClient.from('expenses').delete().eq('category',targetName);if(error)throw error;
+     items=items.filter(x=>x.category!==targetName);
+    }
+   }else if(hasExpenses){
     if(!categories.some(c=>c.name==='その他'))categories.push({name:'その他',budget:0});
     const {error}=await dbClient.from('expenses').update({category:'その他'}).eq('category',targetName);if(error)throw error;
     items=items.map(x=>x.category===targetName?{...x,category:'その他'}:x);
