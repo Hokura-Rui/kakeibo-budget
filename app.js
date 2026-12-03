@@ -122,9 +122,12 @@ document.getElementById('categoryForm').onsubmit=async e=>{
    if(!targetName)return;
    if(targetName==='その他'){alert('「その他」は支出履歴の保存先として必要なため削除できません。');return;}
    if(!confirm('「'+targetName+'」を削除します。過去の支出は「その他」に移動します。よろしいですか？'))return;
-   if(!categories.some(c=>c.name==='その他'))categories.push({name:'その他',budget:0});
-   const {error}=await dbClient.from('expenses').update({category:'その他'}).eq('category',targetName);if(error)throw error;
-   items=items.map(x=>x.category===targetName?{...x,category:'その他'}:x);
+   const hasExpenses=items.some(x=>x.category===targetName);
+   if(hasExpenses){
+    if(!categories.some(c=>c.name==='その他'))categories.push({name:'その他',budget:0});
+    const {error}=await dbClient.from('expenses').update({category:'その他'}).eq('category',targetName);if(error)throw error;
+    items=items.map(x=>x.category===targetName?{...x,category:'その他'}:x);
+   }
    categories=categories.filter(c=>c.name!==targetName);
    const {error:deleteError}=await dbClient.from('expense_categories').delete().eq('user_id',currentUser.id).eq('name',targetName);if(deleteError)throw deleteError;
    await saveCategories();
